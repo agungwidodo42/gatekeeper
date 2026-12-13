@@ -44,6 +44,13 @@ No build step, no backend, no keys in the repo.
   combinations repeated 4×): acceptance, false accepts computed from 36
   mutants, median latency, avg cost/accepted vs premium.
   Sample benchmark only — live numbers are never mixed in.
+- **Run dashboard & transparency** — PASS/FAIL counts, rejection rate,
+  cost per accepted answer, average latency, gate score, failed criteria,
+  criterion-level evidence, and evidence links for every attempt.
+- **Model comparison (sample)** — acceptance rate, deterministic gate
+  accuracy, average latency, and average cost across the 3 sample scenarios.
+  Gate accuracy is criteria passed/checked, not a factual-truth claim.
+- **60-second onboarding** — sample vs live BYOK is labelled up front.
 - **Evidence pack export** — Markdown audit trail, no API keys.
 - **Live BYOK adapters** — Desearch `POST https://api.desearch.ai/search`
   (Authorization: your key) for evidence; Chutes OpenAI-compatible
@@ -52,7 +59,7 @@ No build step, no backend, no keys in the repo.
   **no silent fallback to sample data**.
 
 ## Judge quickstart (<3 minutes, no key)
-1. Open the app → **Run sample replay** (fake citation rejected first).
+1. Read **Start here**, then **Run sample replay** (fake citation rejected first).
 2. **Mutation Lab** → 12/12 caught.
 3. **Benchmark** → cost per accepted vs always-premium.
 4. Export the evidence pack.
