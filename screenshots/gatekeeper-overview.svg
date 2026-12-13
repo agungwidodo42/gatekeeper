@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+<rect width="1200" height="630" fill="#0b1020"/><rect x="60" y="60" width="1080" height="510" rx="28" fill="#141b33" stroke="#26315c" stroke-width="3"/>
+<text x="100" y="125" font-family="system-ui,sans-serif" font-size="26" font-weight="700" fill="#5eead4">BITTENSOR · CHUTES SN64 + DESEARCH SN22</text>
+<text x="100" y="225" font-family="system-ui,sans-serif" font-size="84" font-weight="800" fill="#e8ecf8">Gatekeeper</text>
+<text x="100" y="295" font-family="system-ui,sans-serif" font-size="42" font-weight="700" fill="#e8ecf8">Don't pay for tokens.</text>
+<text x="100" y="345" font-family="system-ui,sans-serif" font-size="34" fill="#9aa7c7">Pay for answers that pass your acceptance contract.</text>
+<g font-family="system-ui,sans-serif" font-size="27" font-weight="700">
+<rect x="100" y="390" width="720" height="44" rx="12" fill="#0d1430"/><text x="125" y="420" fill="#fb7185">Fake citation  REJECTED</text>
+<rect x="100" y="448" width="720" height="44" rx="12" fill="#0d1430"/><text x="125" y="478" fill="#4ade80">Evidence-backed answer  ACCEPTED</text>
+<rect x="100" y="506" width="720" height="44" rx="12" fill="#0d1430"/><text x="125" y="536" fill="#5eead4">Mutation Lab  12/12 caught</text></g>
+<text x="880" y="460" font-family="system-ui,sans-serif" font-size="34" font-weight="800" fill="#e8ecf8">cost /</text>
+<text x="880" y="505" font-family="system-ui,sans-serif" font-size="34" font-weight="800" fill="#e8ecf8">accepted</text>
+</svg>

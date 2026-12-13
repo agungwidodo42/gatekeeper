@@ -1,0 +1,168 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gatekeeper — Acceptance Tests for Decentralized AI</title>
+<meta name="description" content="Acceptance tests and cost-per-accepted routing for decentralized AI on Bittensor Chutes SN64 + Desearch SN22.">
+<meta property="og:title" content="Gatekeeper — Acceptance Tests for Decentralized AI">
+<meta property="og:description" content="Don't pay for tokens. Pay for answers that pass your acceptance contract.">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='20' fill='%230b1020'/%3E%3Cpath d='M25 20v60M25 50h50M75 20v60' stroke='%235eead4' stroke-width='10' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+:root{--bg:#0b1020;--card:#141b33;--ink:#e8ecf8;--mut:#9aa7c7;--acc:#5eead4;--bad:#fb7185;--ok:#4ade80;--warn:#fbbf24}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+.wrap{max-width:1080px;margin:auto;padding:20px}h1{font-size:2rem;margin:.2em 0}.tag{color:var(--acc);font-weight:600}
+.card{background:var(--card);border:1px solid #26315c;border-radius:14px;padding:16px;margin:14px 0}
+label{display:block;color:var(--mut);font-size:.85rem;margin:8px 0 4px}
+input,select,textarea{width:100%;padding:10px;border-radius:8px;border:1px solid #33407a;background:#0d1430;color:var(--ink)}
+button{background:var(--acc);color:#04211b;border:0;border-radius:9px;padding:11px 16px;font-weight:700;cursor:pointer;margin:6px 6px 0 0}
+button.ghost{background:transparent;color:var(--acc);border:1px solid var(--acc)}
+.badge{display:inline-block;padding:3px 10px;border-radius:99px;font-size:.78rem;font-weight:700}
+.sim{background:#3a2b05;color:var(--warn)}.live{background:#052e1b;color:var(--ok)}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.mut{color:var(--mut)}pre{white-space:pre-wrap;background:#0d1430;padding:12px;border-radius:10px;overflow:auto}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}.big{font-size:1.6rem;font-weight:800}
+table{width:100%;border-collapse:collapse}td,th{padding:7px;border-bottom:1px solid #26315c;text-align:left;font-size:.92rem}
+</style></head><body><div class="wrap">
+<p class="tag">BITTENSOR · CHUTES SN64 + DESEARCH SN22</p>
+<h1>Gatekeeper</h1>
+<p><strong>Don’t pay for tokens. Pay for answers that pass your acceptance contract.</strong></p>
+<p class="mut">Gatekeeper routes a task across subnet models, checks every answer against deterministic gates and web evidence, rejects failures, and returns the cheapest <em>accepted</em> output with a full audit trail. Accepted against your contract — never “guaranteed true”.</p>
+
+<div class="card"><h2>1 · Scenario &amp; policy</h2>
+<label>Template</label><select id="scenario"></select>
+<label>Task</label><textarea id="task" rows="3"></textarea>
+<label>Routing policy</label><select id="policy">
+<option value="cheapest">Cheapest Accepted</option><option value="balanced">Balanced</option><option value="strict">Strict (premium first)</option></select>
+<label>Budget cap per run (USD, live mode)</label><input id="budget" type="number" step="0.001" value="0.05">
+<p><span class="badge sim">SAMPLE REPLAY — simulated, not live subnet output</span></p>
+<button id="runSample">▶ Run sample replay</button>
+<button class="ghost" id="runMutants">🧬 Mutation Lab</button>
+<button class="ghost" id="runBench">📊 Benchmark (36 sample tasks)</button>
+</div>
+
+<div class="card"><h2>2 · Acceptance contract</h2><pre id="contract"></pre>
+<h3>Evidence set</h3><div id="evidence"></div></div>
+
+<div class="card"><h2>3 · Decision panel</h2><div id="result"><p class="mut">Run the sample replay: the cheap model’s fake citation is rejected first, then the next model passes.</p></div>
+<button class="ghost" id="exportPack" disabled>⬇ Export evidence pack (.md)</button></div>
+
+<div class="card"><h2>4 · Mutation Lab</h2><div id="mutants"><p class="mut">12 deliberately broken answers. A gate that cannot catch mutants is decoration.</p></div></div>
+
+<div class="card"><h2>5 · Benchmark</h2><div id="bench"><p class="mut">36 deterministic sample tasks across 3 scenarios × 3 policies. Sample benchmark — not a live subnet measurement.</p></div></div>
+
+<div class="card"><h2>6 · Live BYOK mode <span class="badge live">YOUR KEYS, YOUR BROWSER MEMORY ONLY</span></h2>
+<p class="mut">Keys are kept in page memory only — never stored, never sent anywhere except Chutes/Desearch. Do not paste confidential company data. Live mode has <strong>not</strong> been verified with a real key yet; errors are shown honestly, never silently replaced by sample data.</p>
+<label>Chutes SN64 API key</label><input id="chutesKey" type="password" autocomplete="off" placeholder="cpk_…">
+<label>Desearch SN22 API key</label><input id="desearchKey" type="password" autocomplete="off" placeholder="Desearch key">
+<label>Chutes model IDs, cheapest → strongest (one per line, from llm.chutes.ai/v1/models)</label>
+<textarea id="models" rows="3">thinkingmachines/Inkling-2-Mini-TEE
+google/gemma-4-26B-A4B-it-TEE
+Qwen/Qwen4-35B-A3B-TEE</textarea>
+<p class="mut">Prefilled with the three cheapest suitable chat models in the public Chutes catalog checked 12 Dec 2026 (US$0.024–0.039 / 1M input tokens). Catalog and prices change — re-check llm.chutes.ai/v1/models before a live run. Use only your own dedicated low-balance key; Chutes advises keeping keys out of browser code, so revoke the demo key afterwards. Browser CORS for live calls is not yet verified.</p>
+<button id="testConn" class="ghost">Test connection</button>
+<button id="runLive">▶ Run live (spends your balance)</button>
+<div id="liveOut"></div></div>
+
+<div class="card"><h2>Mechanism</h2>
+<p>Providers compete → acceptance contract measures quality → failures are rejected and not accepted → winner is the cheapest answer that passes → every attempt’s cost is counted in <strong>cost per accepted answer</strong>. That is the incentive: earn acceptance, not tokens.</p>
+<p class="mut">Privacy: sample data is fictional. Live prompts go only to Chutes/Desearch with your keys. Evidence packs never contain keys.</p></div>
+</div>
+<script type="module">
+import {SCENARIOS} from './src/data.mjs';
+import {runGates,routeSample,mutants,benchmark,evidencePack,money,escapeHtml as esc} from './src/engine.mjs';
+const $=id=>document.getElementById(id);
+const sel=$('scenario'); SCENARIOS.forEach((s,i)=>sel.add(new Option(s.title,i)));
+let lastResult=null,lastScenario=null,lastMode='sample replay (simulated)';
+function showScenario(){const s=SCENARIOS[sel.value];$('task').value=s.task;
+ $('contract').textContent=JSON.stringify(s.contract,null,2);
+ $('evidence').innerHTML=s.evidence.map(e=>`<p>🔗 <a href="${esc(e.url)}" rel="noopener noreferrer" style="color:var(--acc)">${esc(e.title)}</a><br><span class="mut">${esc(e.snippet)}</span></p>`).join('');}
+sel.onchange=showScenario;showScenario();
+function renderResult(s,r,mode){lastResult=r;lastScenario=s;lastMode=mode==='live'?'live BYOK (Chutes SN64 + Desearch SN22)':'sample replay (simulated)';$('exportPack').disabled=false;
+ $('result').innerHTML=`<p><span class="badge ${mode==='live'?'live':'sim'}">${mode==='live'?'LIVE BYOK':'SAMPLE REPLAY — simulated'}</span></p>`+
+ r.ledger.map(a=>`<div class="card"><strong>${esc(a.model)}</strong> —
+  <span class="${a.verdict.accepted?'ok':'bad'}">${a.verdict.accepted?'✅ ACCEPTED':'❌ REJECTED'}</span>
+  <span class="mut">${money(a.cost)} · ${a.latencyMs} ms</span>
+  <ul>${a.verdict.gates.map(g=>`<li class="${g.pass?'ok':'bad'}">${g.pass?'✅':'❌'} ${esc(g.label)} <span class="mut">${esc(g.detail)}</span></li>`).join('')}</ul>
+  <pre></pre></div>`).join('')+
+ `<div class="grid">
+   <div class="card"><div class="mut">Cost per accepted answer</div><div class="big">${r.winner?money(r.costPerAccepted):'—'}</div><span class="mut">incl. rejected attempts + search ${money(r.searchCost)}</span></div>
+   <div class="card"><div class="mut">Always-premium</div><div class="big">${r.premiumCost==null?'—':money(r.premiumCost)}</div><span class="mut">${r.premiumCost==null?'not measured in live mode':''}</span></div>
+   <div class="card"><div class="mut">Saving</div><div class="big ${r.saving==null?'':r.saving>=0?'ok':'bad'}">${r.saving==null?'—':money(r.saving)}</div><span class="mut">${r.saving==null?'no premium-only live run':''}</span></div></div>`;
+ [...$('result').querySelectorAll('pre')].forEach((p,i)=>p.textContent=r.ledger[i].answer);}
+$('runSample').onclick=()=>{const s=SCENARIOS[sel.value];
+ renderResult(s,routeSample({...s,task:$('task').value},$('policy').value),'sample');};
+$('runMutants').onclick=()=>{const s=SCENARIOS[sel.value];const ms=mutants(s);
+ const caught=ms.filter(m=>m.caught).length;
+ $('mutants').innerHTML=`<p class="big">${caught}/${ms.length} mutants caught</p>
+ <table><tr><th>Mutant</th><th>Result</th><th>Failed gates</th></tr>
+ ${ms.map(m=>`<tr><td>${esc(m.name)}</td><td class="${m.caught?'ok':'bad'}">${m.caught?'✅ rejected':'❌ FALSE ACCEPT'}</td><td class="mut">${esc(m.failed.join(', '))}</td></tr>`).join('')}</table>`;};
+$('runBench').onclick=()=>{const b=benchmark(SCENARIOS,36);
+ $('bench').innerHTML=`<div class="grid">
+ <div class="card"><div class="mut">Tasks</div><div class="big">${b.tasks}</div></div>
+ <div class="card"><div class="mut">Acceptance rate</div><div class="big">${(b.acceptanceRate*100).toFixed(0)}%</div></div>
+ <div class="card"><div class="mut">False accepts (mutants)</div><div class="big">${b.falseAccepts}/${b.mutantTotal}</div><span class="mut">computed from Mutation Lab ground truth</span></div>
+ <div class="card"><div class="mut">Avg cost / accepted</div><div class="big">${money(b.avgCostPerAccepted)}</div><span class="mut">vs premium ${money(b.avgPremium)}</span></div>
+ <div class="card"><div class="mut">Median latency (sample)</div><div class="big">${b.medianLatencyMs} ms</div></div>
+ <div class="card"><div class="mut">Avg attempts</div><div class="big">${b.avgAttempts.toFixed(2)}</div></div></div>
+ <p class="mut">Deterministic sample benchmark: ${b.tasks} runs = ${b.uniqueCombinations} unique scenario×policy combinations repeated ${b.repetitions}×. False-accept rate is computed from ${b.mutantTotal} mutants. Live benchmark requires BYOK balance and is reported separately — never mixed.</p>`;};
+$('exportPack').onclick=()=>{if(!lastResult)return;
+ const blob=new Blob([evidencePack({scenario:lastScenario,result:lastResult,mode:lastMode})],{type:'text/markdown'});
+ const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='gatekeeper-evidence-pack.md';a.click();};
+// ---- Live BYOK adapters (keys in memory only) ----
+async function desearchEvidence(key,query){
+ const r=await fetch('https://api.desearch.ai/search',{method:'POST',
+  headers:{'Authorization':key,'Content-Type':'application/json'},
+  body:JSON.stringify({query,count:10})});
+ if(!r.ok) throw new Error('Desearch HTTP '+r.status+': '+(await r.text()).slice(0,200));
+ const j=await r.json();
+ return {evidence:(j.results||[]).map(x=>({title:x.title||x.url,url:x.url,snippet:(x.highlights||[]).join(' ').slice(0,300)})),
+   cost:j.cost_usd??0.003};}
+async function chutesAnswer(key,model,prompt){
+ const t0=performance.now();
+ const r=await fetch('https://llm.chutes.ai/v1/chat/completions',{method:'POST',
+  headers:{'Authorization':'Bearer '+key,'Content-Type':'application/json'},
+  body:JSON.stringify({model,messages:[{role:'user',content:prompt}],temperature:0.2,max_tokens:700})});
+ if(!r.ok) throw new Error('Chutes HTTP '+r.status+': '+(await r.text()).slice(0,200));
+ const j=await r.json();
+ return {answer:j.choices?.[0]?.message?.content||'',usage:j.usage||{},
+   latencyMs:Math.round(performance.now()-t0)};}
+$('testConn').onclick=async()=>{const out=$('liveOut');
+ const models=$('models').value.split('\n').map(x=>x.trim()).filter(Boolean);
+ if(!$('chutesKey').value.trim()){out.innerHTML='<p class="bad">❌ Enter a Chutes API key first.</p>';return;}
+ if(!$('desearchKey').value.trim()){out.innerHTML='<p class="bad">❌ Enter a Desearch API key first. It is not validated here because a validation search would be billed.</p>';return;}
+ if(!models.length||models.some(m=>/\s/.test(m))){out.innerHTML='<p class="bad">❌ Enter valid Chutes model IDs, one per line, with no spaces.</p>';return;}
+ out.innerHTML='<p class="mut">Testing Chutes key and model IDs…</p>';
+ try{const r=await fetch('https://llm.chutes.ai/v1/models',{headers:{'Authorization':'Bearer '+$('chutesKey').value.trim()}});
+  if(!r.ok){out.innerHTML=`<p class="bad">❌ Chutes HTTP ${r.status}. Check key/balance. No sample fallback used.</p>`;return;}
+  const j=await r.json();const ids=new Set((j.data||[]).map(x=>x.id));
+  const missing=models.filter(m=>ids.size&&!ids.has(m));
+  out.innerHTML=missing.length?`<p class="bad">❌ Chutes reachable, but model ID(s) not in catalog: ${esc(missing.join(', '))}. Fix them before a live run.</p>`
+   :'<p class="ok">✅ Chutes key reachable and model IDs found. Desearch key is present but not validated here because a validation search would be billed.</p>';}
+ catch(e){out.innerHTML=`<p class="bad">❌ ${esc(e.message)} (possible CORS/network). No sample fallback used.</p>`;}};
+$('runLive').onclick=async()=>{const out=$('liveOut');const s=SCENARIOS[sel.value];
+ const models=$('models').value.split('\n').map(x=>x.trim()).filter(Boolean).slice(0,3);
+ if(!$('chutesKey').value||!$('desearchKey').value||!models.length){
+  out.innerHTML='<p class="bad">Enter both keys and at least one Chutes model ID first.</p>';return;}
+ const budget=parseFloat($('budget').value);
+ const reservePerCall=0.01, searchReserve=0.003;
+ if(!Number.isFinite(budget)||budget<=0){out.innerHTML='<p class="bad">❌ Budget cap must be a positive USD amount.</p>';return;}
+ if(budget<searchReserve+reservePerCall){out.innerHTML=`<p class="bad">❌ Budget cap too low for a guarded live run. Minimum guarded cap is ${money(searchReserve+reservePerCall)} (search reserve + one capped model call reserve). Nothing was spent.</p>`;return;}
+ out.innerHTML='<p class="mut">Fetching Desearch evidence…</p>';
+ try{
+  const {evidence,cost:searchCost}=await desearchEvidence($('desearchKey').value,$('task').value);
+  let spent=searchCost;const ledger=[];let winner=null;
+  const liveContract={...s.contract,asOf:new Date().toISOString().slice(0,10),
+   allowedDomains:[...new Set(evidence.map(e=>{try{return new URL(e.url).hostname.replace(/^www\./,'')}catch{return ''}}).filter(Boolean))]};
+  const prompt=`Task: ${$('task').value}\nAcceptance contract: ${JSON.stringify(liveContract)}\nEvidence (cite only these URLs):\n${evidence.map(e=>e.url+' — '+e.snippet).join('\n')}\nAnswer with the required fields and citations.`;
+  let ordered=[...models];const pol=$('policy').value;
+  if(pol==='balanced'&&ordered.length>1)ordered=ordered.slice(1).concat(ordered.slice(0,1));
+  if(pol==='strict')ordered.reverse();
+  for(const model of ordered){
+   if(spent+reservePerCall>budget){ledger.push({model,answer:'Skipped before spending: guarded budget cap would be exceeded.',cost:0,latencyMs:0,verdict:runGates('',liveContract,evidence)});break;}
+   const a=await chutesAnswer($('chutesKey').value,model,prompt);
+   const estCost=((a.usage.total_tokens||1000)/1000)*0.001; // labelled estimate; replace with API cost when provided
+   spent+=estCost;const verdict=runGates(a.answer,liveContract,evidence);
+   ledger.push({model:model+' (SN64 live)',answer:a.answer,cost:estCost,latencyMs:a.latencyMs,verdict});
+   if(verdict.accepted){winner=ledger.at(-1);break;}}
+  renderResult({...s,contract:liveContract,evidence},{ledger,winner,totalCost:spent,searchCost,premiumCost:null,saving:null,costPerAccepted:winner?spent:null},'live');
+  out.innerHTML=`<p class="ok">Live run finished within the guarded budget cap. Estimated spend ${money(spent)} of ${money(budget)} cap. Costs are estimates from token usage until provider cost fields are verified; always-premium saving is not measured in live mode.</p>`;
+ }catch(e){out.innerHTML=`<p class="bad">❌ Live error: ${esc(e.message)}<br>No sample fallback was used.</p>`;}};
+</script></body></html>
