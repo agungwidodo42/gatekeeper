@@ -139,3 +139,31 @@ export function evidencePack({scenario, result, mode}) {
     `Accepted against the contract — not a guarantee of truth. No API keys are included in this pack.`);
   return lines.join('\n');
 }
+
+export function dashboardStats(result) {
+  const attempts=result?.ledger||[];
+  const pass=attempts.filter(a=>a.verdict?.accepted).length;
+  const fail=attempts.length-pass;
+  return {attempts:attempts.length,pass,fail,
+    rejectionRate:attempts.length?fail/attempts.length:0,
+    acceptanceRate:attempts.length?pass/attempts.length:0,
+    costPerAccepted:result?.winner?result.costPerAccepted:null,
+    totalCost:result?.totalCost??attempts.reduce((a,x)=>a+(x.cost||0),0),
+    avgLatencyMs:attempts.length?attempts.reduce((a,x)=>a+(x.latencyMs||0),0)/attempts.length:0};
+}
+
+export function modelComparison(scenarios) {
+  const by=new Map();
+  for(const s of scenarios) for(const a of s.attempts) {
+    const v=runGates(a.answer,s.contract,s.evidence);
+    const row=by.get(a.model)||{model:a.model,runs:0,accepted:0,gatesPassed:0,gatesTotal:0,totalCost:0,totalLatencyMs:0};
+    row.runs++; row.accepted+=v.accepted?1:0; row.gatesPassed+=v.passed; row.gatesTotal+=v.total;
+    row.totalCost+=a.cost||0; row.totalLatencyMs+=a.latencyMs||0; by.set(a.model,row);
+  }
+  return [...by.values()].map(r=>({...r,
+    acceptanceRate:r.runs?r.accepted/r.runs:0,
+    gateAccuracy:r.gatesTotal?r.gatesPassed/r.gatesTotal:0,
+    avgCost:r.runs?r.totalCost/r.runs:0,
+    avgLatencyMs:r.runs?r.totalLatencyMs/r.runs:0}))
+    .sort((a,b)=>b.acceptanceRate-a.acceptanceRate||a.avgCost-b.avgCost);
+}

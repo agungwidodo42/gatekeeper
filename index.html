@@ -26,6 +26,12 @@ table{width:100%;border-collapse:collapse}td,th{padding:7px;border-bottom:1px so
 <p><strong>Don’t pay for tokens. Pay for answers that pass your acceptance contract.</strong></p>
 <p class="mut">Gatekeeper routes a task across subnet models, checks every answer against deterministic gates and web evidence, rejects failures, and returns the cheapest <em>accepted</em> output with a full audit trail. Accepted against your contract — never “guaranteed true”.</p>
 
+<div class="card"><h2>Start here — 60-second onboarding</h2>
+<div class="grid"><div><strong>1. Pick a scenario</strong><p class="mut">Choose the task and routing policy. Sample mode needs no key and spends nothing.</p></div>
+<div><strong>2. Run the gates</strong><p class="mut">Watch a cheap answer get rejected for specific failed criteria, then a passing answer accepted.</p></div>
+<div><strong>3. Inspect the proof</strong><p class="mut">Check PASS/FAIL, rejection rate, cost per accepted answer, model comparison, and evidence.</p></div></div>
+<p><span class="badge sim">SAMPLE = simulated fixture</span> <span class="badge live">LIVE BYOK = your keys, not yet verified</span></p></div>
+
 <div class="card"><h2>1 · Scenario &amp; policy</h2>
 <label>Template</label><select id="scenario"></select>
 <label>Task</label><textarea id="task" rows="3"></textarea>
@@ -67,7 +73,7 @@ Qwen/Qwen4-35B-A3B-TEE</textarea>
 </div>
 <script type="module">
 import {SCENARIOS} from './src/data.mjs';
-import {runGates,routeSample,mutants,benchmark,evidencePack,money,escapeHtml as esc} from './src/engine.mjs';
+import {runGates,routeSample,mutants,benchmark,evidencePack,money,dashboardStats,modelComparison,escapeHtml as esc} from './src/engine.mjs';
 const $=id=>document.getElementById(id);
 const sel=$('scenario'); SCENARIOS.forEach((s,i)=>sel.add(new Option(s.title,i)));
 let lastResult=null,lastScenario=null,lastMode='sample replay (simulated)';
@@ -76,11 +82,21 @@ function showScenario(){const s=SCENARIOS[sel.value];$('task').value=s.task;
  $('evidence').innerHTML=s.evidence.map(e=>`<p>🔗 <a href="${esc(e.url)}" rel="noopener noreferrer" style="color:var(--acc)">${esc(e.title)}</a><br><span class="mut">${esc(e.snippet)}</span></p>`).join('');}
 sel.onchange=showScenario;showScenario();
 function renderResult(s,r,mode){lastResult=r;lastScenario=s;lastMode=mode==='live'?'live BYOK (Chutes SN64 + Desearch SN22)':'sample replay (simulated)';$('exportPack').disabled=false;
- $('result').innerHTML=`<p><span class="badge ${mode==='live'?'live':'sim'}">${mode==='live'?'LIVE BYOK':'SAMPLE REPLAY — simulated'}</span></p>`+
+ const d=dashboardStats(r);
+ $('result').innerHTML=`<p><span class="badge ${mode==='live'?'live':'sim'}">${mode==='live'?'LIVE BYOK':'SAMPLE REPLAY — simulated'}</span></p>
+ <h3>Run dashboard</h3><div class="grid">
+ <div class="card"><div class="mut">PASS</div><div class="big ok">${d.pass}</div></div>
+ <div class="card"><div class="mut">FAIL</div><div class="big bad">${d.fail}</div></div>
+ <div class="card"><div class="mut">Rejection rate</div><div class="big">${(d.rejectionRate*100).toFixed(0)}%</div><span class="mut">${d.fail}/${d.attempts} attempts</span></div>
+ <div class="card"><div class="mut">Cost / accepted</div><div class="big">${d.costPerAccepted==null?'—':money(d.costPerAccepted)}</div></div>
+ <div class="card"><div class="mut">Avg latency</div><div class="big">${Math.round(d.avgLatencyMs)} ms</div><span class="mut">${mode==='live'?'measured live':'sample fixture'}</span></div></div>
+ <h3>Why each answer passed or failed</h3>`+
  r.ledger.map(a=>`<div class="card"><strong>${esc(a.model)}</strong> —
   <span class="${a.verdict.accepted?'ok':'bad'}">${a.verdict.accepted?'✅ ACCEPTED':'❌ REJECTED'}</span>
   <span class="mut">${money(a.cost)} · ${a.latencyMs} ms</span>
-  <ul>${a.verdict.gates.map(g=>`<li class="${g.pass?'ok':'bad'}">${g.pass?'✅':'❌'} ${esc(g.label)} <span class="mut">${esc(g.detail)}</span></li>`).join('')}</ul>
+  <p class="mut">Gate score ${a.verdict.passed}/${a.verdict.total}${a.verdict.failed.length?' · Failed criteria: '+esc(a.verdict.failed.join(', ')):' · All criteria passed'}</p>
+  <ul>${a.verdict.gates.map(g=>`<li class="${g.pass?'ok':'bad'}">${g.pass?'✅ PASS':'❌ FAIL'} — ${esc(g.label)}<br><span class="mut">Criterion evidence: ${esc(g.detail)}</span></li>`).join('')}</ul>
+  <p class="mut">Evidence checked: ${s.evidence.map(e=>`<a href="${esc(e.url)}" rel="noopener noreferrer" style="color:var(--acc)">${esc(e.title)}</a>`).join(' · ')||'none returned'}</p>
   <pre></pre></div>`).join('')+
  `<div class="grid">
    <div class="card"><div class="mut">Cost per accepted answer</div><div class="big">${r.winner?money(r.costPerAccepted):'—'}</div><span class="mut">incl. rejected attempts + search ${money(r.searchCost)}</span></div>
@@ -102,6 +118,11 @@ $('runBench').onclick=()=>{const b=benchmark(SCENARIOS,36);
  <div class="card"><div class="mut">Avg cost / accepted</div><div class="big">${money(b.avgCostPerAccepted)}</div><span class="mut">vs premium ${money(b.avgPremium)}</span></div>
  <div class="card"><div class="mut">Median latency (sample)</div><div class="big">${b.medianLatencyMs} ms</div></div>
  <div class="card"><div class="mut">Avg attempts</div><div class="big">${b.avgAttempts.toFixed(2)}</div></div></div>
+ <h3>Model comparison (sample fixtures, 3 scenarios each)</h3>
+ <table><tr><th>Model</th><th>Acceptance</th><th>Gate accuracy</th><th>Avg latency</th><th>Avg cost</th></tr>
+ ${modelComparison(SCENARIOS).map(m=>`<tr><td>${esc(m.model)}</td><td>${(m.acceptanceRate*100).toFixed(0)}% (${m.accepted}/${m.runs})</td><td>${(m.gateAccuracy*100).toFixed(0)}%</td><td>${Math.round(m.avgLatencyMs)} ms</td><td>${money(m.avgCost)}</td></tr>`).join('')}</table>
+ <p class="mut">Gate accuracy = deterministic criteria passed / criteria checked. It is not a claim of factual truth. Live model comparison requires a verified BYOK run and will be reported separately.</p>
+ <p class="mut">Regression check: re-run Benchmark + Mutation Lab after any model or contract change; both are deterministic in sample mode.</p>
  <p class="mut">Deterministic sample benchmark: ${b.tasks} runs = ${b.uniqueCombinations} unique scenario×policy combinations repeated ${b.repetitions}×. False-accept rate is computed from ${b.mutantTotal} mutants. Live benchmark requires BYOK balance and is reported separately — never mixed.</p>`;};
 $('exportPack').onclick=()=>{if(!lastResult)return;
  const blob=new Blob([evidencePack({scenario:lastScenario,result:lastResult,mode:lastMode})],{type:'text/markdown'});

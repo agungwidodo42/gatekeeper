@@ -38,3 +38,12 @@ test('evidence pack live mode and unmeasured premium are honest',()=>{
 test('escapeHtml neutralizes markup',async()=>{
  const {escapeHtml}=await import('../src/engine.mjs');
  assert.equal(escapeHtml('<img src=x onerror="a">'), '&lt;img src=x onerror=&quot;a&quot;&gt;');});
+
+test('dashboard and model comparison are computed',async()=>{
+ const {dashboardStats,modelComparison}=await import('../src/engine.mjs');
+ const d=dashboardStats(routeSample(SCENARIOS[0]));
+ assert.equal(d.pass,1); assert.equal(d.fail,1); assert.equal(d.rejectionRate,0.5);
+ const m=modelComparison(SCENARIOS); assert.equal(m.length,3);
+ assert.equal(m.find(x=>x.model.includes('cheap')).acceptanceRate,0);
+ assert.equal(m.find(x=>x.model.includes('mid')).acceptanceRate,1);
+ assert.ok(m.every(x=>x.gateAccuracy>=0&&x.avgLatencyMs>0));});
