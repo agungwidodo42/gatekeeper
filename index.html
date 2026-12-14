@@ -19,18 +19,20 @@ button.ghost{background:transparent;color:var(--acc);border:1px solid var(--acc)
 .sim{background:#3a2b05;color:var(--warn)}.live{background:#052e1b;color:var(--ok)}
 .ok{color:var(--ok)}.bad{color:var(--bad)}.mut{color:var(--mut)}pre{white-space:pre-wrap;background:#0d1430;padding:12px;border-radius:10px;overflow:auto}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}.big{font-size:1.6rem;font-weight:800}
-table{width:100%;border-collapse:collapse}td,th{padding:7px;border-bottom:1px solid #26315c;text-align:left;font-size:.92rem}
+.hero{border-color:var(--acc);background:linear-gradient(135deg,#10233a,#141b33)}.flow{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}.step{background:#0d1430;border:1px solid #26315c;border-radius:12px;padding:14px}.arrow{font-size:1.4rem;color:var(--acc)}table{width:100%;border-collapse:collapse}td,th{padding:7px;border-bottom:1px solid #26315c;text-align:left;font-size:.92rem}
 </style></head><body><div class="wrap">
 <p class="tag">BITTENSOR · CHUTES SN64 + DESEARCH SN22</p>
 <h1>Gatekeeper</h1>
 <p><strong>Don’t pay for tokens. Pay for answers that pass your acceptance contract.</strong></p>
 <p class="mut">Gatekeeper routes a task across subnet models, checks every answer against deterministic gates and web evidence, rejects failures, and returns the cheapest <em>accepted</em> output with a full audit trail. Accepted against your contract — never “guaranteed true”.</p>
 
-<div class="card"><h2>Start here — 60-second onboarding</h2>
-<div class="grid"><div><strong>1. Pick a scenario</strong><p class="mut">Choose the task and routing policy. Sample mode needs no key and spends nothing.</p></div>
-<div><strong>2. Run the gates</strong><p class="mut">Watch a cheap answer get rejected for specific failed criteria, then a passing answer accepted.</p></div>
-<div><strong>3. Inspect the proof</strong><p class="mut">Check PASS/FAIL, rejection rate, cost per accepted answer, model comparison, and evidence.</p></div></div>
-<p><span class="badge sim">SAMPLE = simulated fixture</span> <span class="badge live">LIVE BYOK = your keys, not yet verified</span></p></div>
+<div class="card hero"><p class="tag">SEE THE VALUE IN 30 SECONDS</p><h2>Cheap model invents a source → rejected. Next model passes → accepted.</h2>
+<div class="flow">
+<div class="step"><strong class="bad">1 · REJECTED</strong><p>Cheap model cites a source that is not in the Desearch evidence set.</p><p class="mut" id="heroReject">Gatekeeper blocks the fake citation.</p></div>
+<div class="step"><strong class="ok">2 · ACCEPTED</strong><p>The next model cites real evidence and passes every acceptance criterion.</p><p class="mut" id="heroAccept">Proof is shown gate by gate.</p></div>
+<div class="step"><strong>3 · TOTAL COST</strong><p class="big" id="heroCost">—</p><p class="mut">Includes the rejected attempt + evidence search. That is cost per accepted answer, not per token.</p></div></div>
+<p><span class="badge sim">SAMPLE EXAMPLE — simulated fixture, no key, spends nothing</span></p>
+<button id="runHero">▶ Run this example</button></div>
 
 <div class="card"><h2>1 · Scenario &amp; policy</h2>
 <label>Template</label><select id="scenario"></select>
@@ -40,8 +42,6 @@ table{width:100%;border-collapse:collapse}td,th{padding:7px;border-bottom:1px so
 <label>Budget cap per run (USD, live mode)</label><input id="budget" type="number" step="0.001" value="0.05">
 <p><span class="badge sim">SAMPLE REPLAY — simulated, not live subnet output</span></p>
 <button id="runSample">▶ Run sample replay</button>
-<button class="ghost" id="runMutants">🧬 Mutation Lab</button>
-<button class="ghost" id="runBench">📊 Benchmark (36 sample tasks)</button>
 </div>
 
 <div class="card"><h2>2 · Acceptance contract</h2><pre id="contract"></pre>
@@ -50,11 +50,11 @@ table{width:100%;border-collapse:collapse}td,th{padding:7px;border-bottom:1px so
 <div class="card"><h2>3 · Decision panel</h2><div id="result"><p class="mut">Run the sample replay: the cheap model’s fake citation is rejected first, then the next model passes.</p></div>
 <button class="ghost" id="exportPack" disabled>⬇ Export evidence pack (.md)</button></div>
 
-<div class="card"><h2>4 · Mutation Lab</h2><div id="mutants"><p class="mut">12 deliberately broken answers. A gate that cannot catch mutants is decoration.</p></div></div>
+<div class="card"><h2>Advanced · Mutation Lab</h2><button class="ghost" id="runMutants">🧬 Run Mutation Lab</button><div id="mutants"><p class="mut">12 deliberately broken answers. A gate that cannot catch mutants is decoration.</p></div></div>
 
-<div class="card"><h2>5 · Benchmark</h2><div id="bench"><p class="mut">36 deterministic sample tasks across 3 scenarios × 3 policies. Sample benchmark — not a live subnet measurement.</p></div></div>
+<div class="card"><h2>Advanced · Benchmark</h2><button class="ghost" id="runBench">📊 Run benchmark (36 sample tasks)</button><div id="bench"><p class="mut">36 deterministic sample tasks across 3 scenarios × 3 policies. Sample benchmark — not a live subnet measurement.</p></div></div>
 
-<div class="card"><h2>6 · Live BYOK mode <span class="badge live">YOUR KEYS, YOUR BROWSER MEMORY ONLY</span></h2>
+<div class="card"><h2>Advanced · Live BYOK mode <span class="badge live">YOUR KEYS, YOUR BROWSER MEMORY ONLY</span></h2>
 <p class="mut">Keys are kept in page memory only — never stored, never sent anywhere except Chutes/Desearch. Do not paste confidential company data. Live mode has <strong>not</strong> been verified with a real key yet; errors are shown honestly, never silently replaced by sample data.</p>
 <label>Chutes SN64 API key</label><input id="chutesKey" type="password" autocomplete="off" placeholder="cpk_…">
 <label>Desearch SN22 API key</label><input id="desearchKey" type="password" autocomplete="off" placeholder="Desearch key">
@@ -81,6 +81,11 @@ function showScenario(){const s=SCENARIOS[sel.value];$('task').value=s.task;
  $('contract').textContent=JSON.stringify(s.contract,null,2);
  $('evidence').innerHTML=s.evidence.map(e=>`<p>🔗 <a href="${esc(e.url)}" rel="noopener noreferrer" style="color:var(--acc)">${esc(e.title)}</a><br><span class="mut">${esc(e.snippet)}</span></p>`).join('');}
 sel.onchange=showScenario;showScenario();
+const hero=routeSample(SCENARIOS[0],'cheapest');
+$('heroReject').textContent=`${hero.ledger[0].model}: ${hero.ledger[0].verdict.failed.join(', ')}.`;
+$('heroAccept').textContent=`${hero.winner.model}: ${hero.winner.verdict.passed}/${hero.winner.verdict.total} gates passed.`;
+$('heroCost').textContent=money(hero.costPerAccepted);
+$('runHero').onclick=()=>{sel.value='0';$('policy').value='cheapest';showScenario();$('runSample').click();document.querySelector('#result').scrollIntoView({behavior:'smooth',block:'start'});};
 function renderResult(s,r,mode){lastResult=r;lastScenario=s;lastMode=mode==='live'?'live BYOK (Chutes SN64 + Desearch SN22)':'sample replay (simulated)';$('exportPack').disabled=false;
  const d=dashboardStats(r);
  $('result').innerHTML=`<p><span class="badge ${mode==='live'?'live':'sim'}">${mode==='live'?'LIVE BYOK':'SAMPLE REPLAY — simulated'}</span></p>
