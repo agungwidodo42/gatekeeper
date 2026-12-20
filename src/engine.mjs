@@ -98,9 +98,11 @@ export function benchmark(scenarios, tasks=36) {
   // Labelled sample — NOT live subnet measurement.
   const rows=[]; const policies=['cheapest','balanced','strict'];
   for (let i=0;i<tasks;i++) {
-    const s=scenarios[i%scenarios.length]; const policy=policies[i%3];
+    const s=scenarios[i%scenarios.length];
+    const policy=policies[Math.floor(i/scenarios.length)%policies.length];
+    const repetition=Math.floor(i/(scenarios.length*policies.length))+1;
     const r=routeSample(s,policy);
-    rows.push({task:i+1, scenario:s.id, policy, accepted:!!r.winner,
+    rows.push({task:i+1, taskId:`${s.id}:${policy}:${repetition}`, scenario:s.id, policy, repetition, accepted:!!r.winner,
       attempts:r.ledger.length, cost:r.totalCost, premium:r.premiumCost,
       latencyMs:r.ledger.reduce((a,x)=>a+(x.latencyMs||0),0),
       falseAccept:null}); // false accepts measured via mutants below

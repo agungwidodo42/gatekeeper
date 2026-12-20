@@ -31,6 +31,17 @@ test('benchmark false accepts computed from mutants, repetitions labelled',()=>{
  assert.equal(b.uniqueCombinations,9); assert.equal(b.repetitions,4);
  assert.equal(b.mutantTotal,36); assert.equal(b.falseAccepts,0);
  assert.equal(b.falseAcceptRate,b.falseAccepts/b.mutantTotal);});
+test('benchmark rows cover every scenario-policy pair equally',()=>{
+ const b=benchmark(SCENARIOS,36);
+ const counts=new Map();
+ for(const row of b.rows){
+  const key=`${row.scenario}:${row.policy}`;
+  counts.set(key,(counts.get(key)||0)+1);
+ }
+ assert.equal(counts.size,9);
+ for(const s of SCENARIOS) for(const policy of ['cheapest','balanced','strict'])
+  assert.equal(counts.get(`${s.id}:${policy}`),4,`${s.id}:${policy}`);
+ assert.equal(new Set(b.rows.map(r=>r.taskId)).size,36);});
 test('evidence pack live mode and unmeasured premium are honest',()=>{
  const s=SCENARIOS[0];const r={...routeSample(s),premiumCost:null,saving:null};
  const p=evidencePack({scenario:s,result:r,mode:'live BYOK (Chutes SN64 + Desearch SN22)'});
