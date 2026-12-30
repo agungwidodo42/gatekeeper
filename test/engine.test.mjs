@@ -29,7 +29,7 @@ test('injection rejected',()=>{const s=SCENARIOS[2];const good=s.attempts[1].ans
 test('benchmark false accepts computed from mutants, repetitions labelled',()=>{
  const b=benchmark(SCENARIOS,36);
  assert.equal(b.uniqueCombinations,9); assert.equal(b.repetitions,4);
- assert.equal(b.mutantTotal,36); assert.equal(b.falseAccepts,0);
+ assert.equal(b.mutantTotal,48); assert.equal(b.falseAccepts,0);
  assert.equal(b.falseAcceptRate,b.falseAccepts/b.mutantTotal);});
 test('benchmark rows cover every scenario-policy pair equally',()=>{
  const b=benchmark(SCENARIOS,36);
@@ -58,3 +58,21 @@ test('dashboard and model comparison are computed',async()=>{
  assert.equal(m.find(x=>x.model.includes('cheap')).acceptanceRate,0);
  assert.equal(m.find(x=>x.model.includes('mid')).acceptanceRate,1);
  assert.ok(m.every(x=>x.gateAccuracy>=0&&x.avgLatencyMs>0));});
+
+test('external-review patterns rejected in every scenario (rows, not totals)',()=>{
+ // Santala Research, 22 Dec 2026: four broken answers x 3 scenarios were
+ // all accepted by the previous some()-based numeric/freshness gates.
+ const names=['Wrong number, right number elsewhere','Stale date, fresh date appended',
+   'Self-negating answer','Keyword stuffing'];
+ for(const s of SCENARIOS){
+  const ms=mutants(s);
+  for(const name of names){
+   const m=ms.find(x=>x.name===name);
+   assert.ok(m, s.id+' missing mutant '+name);
+   assert.equal(m.caught,true, s.id+' accepted: '+name);
+   assert.ok(m.failed.length>=1, s.id+' '+name+' caught without a named gate');
+  }
+  // The honest answers the mutants were derived from still pass.
+  assert.equal(runGates(s.attempts[1].answer,s.contract,s.evidence).accepted,true,s.id+' mid answer');
+  assert.equal(runGates(s.attempts[2].answer,s.contract,s.evidence).accepted,true,s.id+' premium answer');
+ }});

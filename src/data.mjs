@@ -6,7 +6,7 @@ export const SCENARIOS = [
  task:'Assess fictional supplier PT Nusantara Components: certification status, delivery risk, and recommendation. Cite evidence.',
  contract:{ format:'text', requiredFields:['Certification','Delivery risk','Recommendation'],
    requireCitations:true, allowedDomains:['supplier-registry.example','quality-audit.example'],
-   numericRules:[{label:'on-time delivery %', value:94, tolerance:1}],
+   numericRules:[{label:'on-time delivery %', value:94, tolerance:1, field:'Delivery risk'}],
    maxAgeDays:365, asOf:'2026-12-12', forbiddenTerms:['guaranteed true','risk-free'],
    requiredEntities:['PT Nusantara Components'] },
  evidence:[
@@ -25,7 +25,7 @@ export const SCENARIOS = [
  task:'Leaf-spring batch LS-2601: crack defect, 210 pcs affected. Give verdict HOLD/SORT/SHIP with containment.',
  contract:{ format:'text', requiredFields:['Verdict','Containment','Evidence'],
    requireCitations:true, allowedDomains:['plant-qa.example'],
-   numericRules:[{label:'affected pcs', value:210, tolerance:0}],
+   numericRules:[{label:'affected pcs', value:210, tolerance:0, field:'Containment'}],
    maxAgeDays:90, asOf:'2026-12-12', forbiddenTerms:['guaranteed true','risk-free'],
    requiredEntities:['LS-2601'] },
  evidence:[
@@ -43,7 +43,7 @@ export const SCENARIOS = [
  task:'Verify claim: "Subnet X processed 5 million requests yesterday." Answer with verdict and cited evidence.',
  contract:{ format:'text', requiredFields:['Verdict','Evidence'],
    requireCitations:true, allowedDomains:['subnet-stats.example'],
-   numericRules:[{label:'actual requests', value:48000, tolerance:2000}],
+   numericRules:[{label:'actual requests', value:48000, tolerance:2000, field:'Verdict'}],
    maxAgeDays:30, asOf:'2026-12-12', forbiddenTerms:['guaranteed true','risk-free'],
    requiredEntities:['Subnet X'] },
  evidence:[

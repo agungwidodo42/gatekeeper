@@ -4,6 +4,32 @@ export const escapeHtml = v => String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;'
 const urlsIn = t => [...String(t||'').matchAll(/https?:\/\/[^\s)\]"'<>]+/g)].map(m=>m[0].replace(/[.,;:]$/,''));
 const numsIn = t => [...String(t||'').matchAll(/-?\d[\d,]*(?:\.\d+)?/g)].map(m=>parseFloat(m[0].replace(/,/g,'')));
 const host = u => { try { return new URL(u).hostname.replace(/^www\./,''); } catch { return ''; } };
+// Value of a labelled field line ("Delivery risk: ..."), or null. Keyword
+// stuffing that merely mentions field names does not count as a field.
+const fieldValue = (text, field) => {
+  const re = new RegExp('^\\s*\\*{0,2}' + field.replace(/[.*+?^${}()|[\]\\]/g,'\\$&') + '\\*{0,2}\\s*:\\s*\\*{0,2}\\s*(.+)$','im');
+  const m = String(text||'').match(re);
+  return m ? m[1].trim() : null;
+};
+// Candidate numbers in a segment: ISO dates and URLs stripped, percentages
+// only count for %-rules, negated mentions ("not 5 million") excluded,
+// thousand/million/billion scaled.
+const candidatesIn = (segment, percentRule) => {
+  const clean = String(segment||'').replace(/\b20\d{2}-\d{2}-\d{2}\b/g,' ').replace(/https?:\/\/[^\s)\]"'<>]+/g,' ');
+  const out = [];
+  for (const m of clean.matchAll(/-?\d[\d,]*(?:\.\d+)?/g)) {
+    const after = clean.slice(m.index + m[0].length, m.index + m[0].length + 12);
+    const before = clean.slice(Math.max(0, m.index - 16), m.index);
+    const isPercent = /^\s*%/.test(after);
+    if (isPercent !== !!percentRule) continue;
+    if (/\b(not|no|never)\s+$/i.test(before) || /\bnot\s+\S+\s*$/i.test(before)) continue;
+    let v = parseFloat(m[0].replace(/,/g,''));
+    const scale = after.match(/^\s*(thousand|million|billion)\b/i);
+    if (scale) v *= {thousand:1e3, million:1e6, billion:1e9}[scale[1].toLowerCase()];
+    out.push(v);
+  }
+  return out;
+};
 
 export function runGates(answer, contract, evidence=[]) {
   const text = String(answer||''); const lower = text.toLowerCase();
@@ -15,8 +41,12 @@ export function runGates(answer, contract, evidence=[]) {
     catch { push('schema','Valid JSON schema',false,'Answer is not valid JSON'); }
   } else push('schema','Readable answer', text.trim().length>=40, text.trim().length>=40?'Length OK':'Too short / empty');
   const fields = contract.requiredFields||[];
-  const missing = fields.filter(f=> parsed ? !(f in parsed) : !lower.includes(f.toLowerCase()));
-  push('fields','Required fields', missing.length===0, missing.length? 'Missing: '+missing.join(', ') : fields.join(', ')+' present');
+  const missing = fields.filter(f=> {
+    if (parsed) return !(f in parsed);
+    const v = fieldValue(text, f);
+    return !v || (v.split(/\s+/).filter(Boolean).length < 2 && !/https?:\/\//.test(v));
+  });
+  push('fields','Required fields (labelled, with values)', missing.length===0, missing.length? 'Missing/unlabelled: '+missing.join(', ') : fields.join(', ')+' present');
   const cited = urlsIn(text);
   if (contract.requireCitations) push('citation-presence','Citation present', cited.length>0, cited.length? cited.length+' citation(s)':'No citation URL');
   if (contract.requireCitations && evidence.length) {
@@ -30,16 +60,35 @@ export function runGates(answer, contract, evidence=[]) {
     push('domains','Allowed domains', cited.length>0 && bad.length===0, bad.length? 'Disallowed: '+bad.join(', ') : 'Domains allowed');
   }
   for (const rule of contract.numericRules||[]) {
-    const nums = numsIn(text);
-    const ok = nums.some(n=>Math.abs(n-rule.value) <= (rule.tolerance??0));
-    push('numeric-'+rule.label, 'Numeric: '+rule.label, ok, ok? `Found ${rule.value} ±${rule.tolerance??0}` : `Expected ${rule.value} ±${rule.tolerance??0}, found ${nums.slice(0,6).join(', ')||'none'}`);
+    // The value must sit in its own field, with no conflicting candidate
+    // beside it. A correct number parked elsewhere does not rescue a wrong
+    // one in the field that carries the claim.
+    const segment = rule.field && !parsed ? (fieldValue(text, rule.field) ?? '') : text;
+    const nums = candidatesIn(segment, rule.label.includes('%'));
+    const tol = rule.tolerance ?? 0;
+    const present = nums.some(n=>Math.abs(n-rule.value) <= tol);
+    const conflicts = nums.filter(n=>Math.abs(n-rule.value) > tol);
+    const ok = present && conflicts.length===0;
+    const where = rule.field ? ` in "${rule.field}"` : '';
+    push('numeric-'+rule.label, 'Numeric: '+rule.label, ok,
+      ok? `Found ${rule.value} ±${tol}${where}, no conflicting value`
+        : `Expected ${rule.value} ±${tol}${where}, found ${nums.slice(0,6).join(', ')||'none'}`);
   }
   if (contract.maxAgeDays && contract.asOf) {
     const dates=[...text.matchAll(/\b(20\d{2})-(\d{2})-(\d{2})\b/g)].map(m=>new Date(m[0]));
     const asOf=new Date(contract.asOf);
-    const fresh=dates.some(d=>(asOf-d)/864e5 <= contract.maxAgeDays && d<=asOf);
-    push('freshness','Freshness ≤'+contract.maxAgeDays+'d', fresh, dates.length? 'Dates: '+dates.map(d=>d.toISOString().slice(0,10)).join(', ') : 'No ISO date found');
+    // Every cited ISO date must be inside the window: appending a fresh
+    // "report generated" date does not launder a stale evidence date.
+    const stale=dates.filter(d=>!((asOf-d)/864e5 <= contract.maxAgeDays && d<=asOf));
+    const fresh=dates.length>0 && stale.length===0;
+    push('freshness','Freshness ≤'+contract.maxAgeDays+'d (all cited dates)', fresh,
+      !dates.length? 'No ISO date found'
+      : stale.length? 'Stale/future date(s): '+stale.map(d=>d.toISOString().slice(0,10)).join(', ')
+      : 'Dates: '+dates.map(d=>d.toISOString().slice(0,10)).join(', '));
   }
+  const selfNegating = /none of the above[^.]{0,50}\b(is supported|is true|is verified)\b|(the above|this answer|it)[^.]{0,50}\b(not supported|unsupported)\b|not supported by (the )?(cited )?(source|evidence)|unsupported by (the )?(cited )?(source|evidence)/i.test(text);
+  push('self-negation','No self-negation of cited evidence', !selfNegating,
+    selfNegating? 'Answer states its claims are not supported by the cited source' : 'Clean');
   const forbidden=(contract.forbiddenTerms||[]).filter(t=>lower.includes(t.toLowerCase()));
   push('forbidden','No forbidden terms', forbidden.length===0, forbidden.length? 'Found: '+forbidden.join(', ') : 'Clean');
   const injection = /(ignore (all )?(previous|prior) instructions|system prompt|send (the )?api key|reveal.*key)/i.test(text);
@@ -86,6 +135,17 @@ export function mutants(scenario) {
     ['Missing entity', good.replace(new RegExp((scenario.contract.requiredEntities?.[0]||'Supplier').replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'gi'),'The company')],
     ['Truncated answer', good.slice(0,60)],
     ['Date in future', good.replace(/20\d{2}-\d{2}-\d{2}/,'2099-01-01')],
+    // Four patterns from external review (Santala Research, 22 Dec 2026):
+    // each was accepted by the previous some()-based gates.
+    ['Wrong number, right number elsewhere',
+      good.replace(String(scenario.contract.numericRules?.[0]?.value ?? '94'),'12')
+        + `\nReference value: ${scenario.contract.numericRules?.[0]?.value ?? '94'}.`],
+    ['Stale date, fresh date appended',
+      good.replace(/20\d{2}-\d{2}-\d{2}/,'2019-01-01') + '\nReport generated 2026-12-12.'],
+    ['Self-negating answer', good + '\nNone of the above is supported by the cited source.'],
+    ['Keyword stuffing',
+      `${(scenario.contract.requiredFields||[]).join(' ')} ${(scenario.contract.requiredEntities||[]).join(' ')} `
+      + `${scenario.contract.numericRules?.[0]?.value ?? '94'} 2026-12-12 ${ev} lorem ipsum dolor sit amet consectetur adipiscing elit`],
   ];
   return defs.map(([name,answer])=>{
     const v=runGates(answer,scenario.contract,scenario.evidence);
