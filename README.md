@@ -36,16 +36,18 @@ No build step, no backend, no keys in the repo.
 - **Routing policies** — Cheapest Accepted / Balanced / Strict, early stop,
   guarded budget cap (live: preflight reserve, capped output tokens, skip-before-spending), cost per accepted answer including rejected attempts
   and search, vs always-premium.
-- **Mutation Lab** — 16 mutants per scenario (fake citation, manipulated
+- **Mutation Lab** — 18 mutants per scenario (fake citation, manipulated
   number, stale/future date, missing field/entity, no citation, forbidden
-  guarantee, injection, wrong domain, empty, truncated, plus four patterns
+  guarantee, injection, wrong domain, empty, truncated, plus six patterns
   from external review: wrong number with the right number parked elsewhere,
   stale date with a fresh date appended, self-negating answer, keyword
-  stuffing). Sample result: **16/16 caught in all 3 scenarios**. Numeric
+  stuffing, repeated field with a conflicting value, stale non-ISO date
+  with a fresh ISO date appended). Sample result: **18/18 caught in all 3 scenarios**. Numeric
   values must sit in their own labelled field with no conflicting candidate
-  beside them, and every cited ISO date must be inside the freshness window.
+  beside them, and every cited date (ISO or month-name) must be inside the freshness window;
+  ambiguous slash/dash numeric dates fail openly instead of being ignored.
 - **Benchmark** — 36 deterministic sample runs (9 unique scenario × policy
-  combinations repeated 4×): acceptance, false accepts computed from 48
+  combinations repeated 4×): acceptance, false accepts computed from 54
   mutants, median latency, avg cost/accepted vs premium.
   Sample benchmark only — live numbers are never mixed in.
 - **Run dashboard & transparency** — PASS/FAIL counts, rejection rate,
@@ -64,7 +66,7 @@ No build step, no backend, no keys in the repo.
 
 ## Judge quickstart (<3 minutes, no key)
 1. Read **Start here**, then **Run sample replay** (fake citation rejected first).
-2. **Mutation Lab** → 12/12 caught.
+2. **Mutation Lab** → 18/18 caught.
 3. **Benchmark** → cost per accepted vs always-premium.
 4. Export the evidence pack.
 With keys: paste Chutes + Desearch keys and model IDs from
