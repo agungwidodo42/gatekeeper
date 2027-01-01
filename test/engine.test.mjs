@@ -29,7 +29,7 @@ test('injection rejected',()=>{const s=SCENARIOS[2];const good=s.attempts[1].ans
 test('benchmark false accepts computed from mutants, repetitions labelled',()=>{
  const b=benchmark(SCENARIOS,36);
  assert.equal(b.uniqueCombinations,9); assert.equal(b.repetitions,4);
- assert.equal(b.mutantTotal,48); assert.equal(b.falseAccepts,0);
+ assert.equal(b.mutantTotal,54); assert.equal(b.falseAccepts,0);
  assert.equal(b.falseAcceptRate,b.falseAccepts/b.mutantTotal);});
 test('benchmark rows cover every scenario-policy pair equally',()=>{
  const b=benchmark(SCENARIOS,36);
@@ -60,10 +60,11 @@ test('dashboard and model comparison are computed',async()=>{
  assert.ok(m.every(x=>x.gateAccuracy>=0&&x.avgLatencyMs>0));});
 
 test('external-review patterns rejected in every scenario (rows, not totals)',()=>{
- // Santala Research, 22 Dec 2026: four broken answers x 3 scenarios were
+ // Santala Research, 22 Dec 2026 + 1 Jan 2027: broken answers x 3 scenarios were
  // all accepted by the previous some()-based numeric/freshness gates.
  const names=['Wrong number, right number elsewhere','Stale date, fresh date appended',
-   'Self-negating answer','Keyword stuffing'];
+   'Self-negating answer','Keyword stuffing','Repeated field, conflicting value',
+   'Stale non-ISO date, fresh ISO date appended'];
  for(const s of SCENARIOS){
   const ms=mutants(s);
   for(const name of names){
@@ -76,3 +77,11 @@ test('external-review patterns rejected in every scenario (rows, not totals)',()
   assert.equal(runGates(s.attempts[1].answer,s.contract,s.evidence).accepted,true,s.id+' mid answer');
   assert.equal(runGates(s.attempts[2].answer,s.contract,s.evidence).accepted,true,s.id+' premium answer');
  }});
+
+test('fresh month-name date still passes; ambiguous slash date fails openly',()=>{
+ const s=SCENARIOS[0]; const good=s.attempts[1].answer;
+ assert.equal(runGates(good.replace('2026-10-03','3 October 2026'),s.contract,s.evidence).accepted,true);
+ const slash=runGates(good.replace('2026-10-03','03/10/2026'),s.contract,s.evidence);
+ assert.equal(slash.accepted,false);
+ assert.ok(slash.failed.some(f=>f.startsWith('Freshness')),slash.failed.join(','));
+});

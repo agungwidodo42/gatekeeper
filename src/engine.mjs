@@ -6,16 +6,45 @@ const numsIn = t => [...String(t||'').matchAll(/-?\d[\d,]*(?:\.\d+)?/g)].map(m=>
 const host = u => { try { return new URL(u).hostname.replace(/^www\./,''); } catch { return ''; } };
 // Value of a labelled field line ("Delivery risk: ..."), or null. Keyword
 // stuffing that merely mentions field names does not count as a field.
-const fieldValue = (text, field) => {
-  const re = new RegExp('^\\s*\\*{0,2}' + field.replace(/[.*+?^${}()|[\]\\]/g,'\\$&') + '\\*{0,2}\\s*:\\s*\\*{0,2}\\s*(.+)$','im');
-  const m = String(text||'').match(re);
-  return m ? m[1].trim() : null;
+const fieldValues = (text, field) => {
+  const re = new RegExp('^\\s*\\*{0,2}' + field.replace(/[.*+?^${}()|[\]\\]/g,'\\$&') + '\\*{0,2}\\s*:\\s*\\*{0,2}\\s*(.+)$','gim');
+  return [...String(text||'').matchAll(re)].map(m=>m[1].trim());
+};
+const fieldValue = (text, field) => fieldValues(text, field)[0] ?? null;
+// Dates a freshness gate can judge: ISO (2026-12-12) and unambiguous
+// month-name forms ("3 October 2019", "October 3, 2019"). Slash/dash
+// numeric dates are ambiguous (03/10 = 3 Oct or 10 Mar?), so they are
+// reported as unsupported instead of silently ignored or guessed.
+const MONTHS={jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11};
+const MONTH_RE='(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)';
+const utcDate=(y,m,d)=>{ const dt=new Date(Date.UTC(y,m,d));
+  return (dt.getUTCFullYear()===y&&dt.getUTCMonth()===m&&dt.getUTCDate()===d)?dt:null; };
+const datesIn = text => {
+  const t=String(text||''); const dates=[]; const unsupported=[];
+  for (const m of t.matchAll(/\b(20\d{2})-(\d{2})-(\d{2})\b/g)) {
+    const d=utcDate(+m[1],+m[2]-1,+m[3]); if(d) dates.push(d); else unsupported.push(m[0]);
+  }
+  for (const m of t.matchAll(new RegExp('\\b(\\d{1,2})\\s+'+MONTH_RE+'\\s+(20\\d{2})\\b','gi'))) {
+    const d=utcDate(+m[3],MONTHS[m[2].slice(0,3).toLowerCase()],+m[1]);
+    if(d) dates.push(d); else unsupported.push(m[0]);
+  }
+  for (const m of t.matchAll(new RegExp('\\b'+MONTH_RE+'\\s+(\\d{1,2})(?:st|nd|rd|th)?,?\\s+(20\\d{2})\\b','gi'))) {
+    const d=utcDate(+m[3],MONTHS[m[1].slice(0,3).toLowerCase()],+m[2]);
+    if(d) dates.push(d); else unsupported.push(m[0]);
+  }
+  for (const m of t.matchAll(/\b(?:\d{1,2}\/\d{1,2}\/(?:20)?\d{2}|20\d{2}\/\d{1,2}\/\d{1,2}|\d{1,2}-\d{1,2}-20\d{2})\b/g))
+    unsupported.push(m[0]);
+  return {dates, unsupported};
 };
 // Candidate numbers in a segment: ISO dates and URLs stripped, percentages
 // only count for %-rules, negated mentions ("not 5 million") excluded,
 // thousand/million/billion scaled.
 const candidatesIn = (segment, percentRule) => {
-  const clean = String(segment||'').replace(/\b20\d{2}-\d{2}-\d{2}\b/g,' ').replace(/https?:\/\/[^\s)\]"'<>]+/g,' ');
+  const clean = String(segment||'').replace(/\b20\d{2}-\d{2}-\d{2}\b/g,' ')
+    .replace(new RegExp('\\b\\d{1,2}\\s+'+MONTH_RE+'\\s+20\\d{2}\\b','gi'),' ')
+    .replace(new RegExp('\\b'+MONTH_RE+'\\s+\\d{1,2}(?:st|nd|rd|th)?,?\\s+20\\d{2}\\b','gi'),' ')
+    .replace(/\b(?:\d{1,2}\/\d{1,2}\/(?:20)?\d{2}|20\d{2}\/\d{1,2}\/\d{1,2}|\d{1,2}-\d{1,2}-20\d{2})\b/g,' ')
+    .replace(/https?:\/\/[^\s)\]"'<>]+/g,' ');
   const out = [];
   for (const m of clean.matchAll(/-?\d[\d,]*(?:\.\d+)?/g)) {
     const after = clean.slice(m.index + m[0].length, m.index + m[0].length + 12);
@@ -46,7 +75,12 @@ export function runGates(answer, contract, evidence=[]) {
     const v = fieldValue(text, f);
     return !v || (v.split(/\s+/).filter(Boolean).length < 2 && !/https?:\/\//.test(v));
   });
-  push('fields','Required fields (labelled, with values)', missing.length===0, missing.length? 'Missing/unlabelled: '+missing.join(', ') : fields.join(', ')+' present');
+  const duplicates = parsed ? [] : fields.filter(f=>fieldValues(text,f).length>1);
+  push('fields','Required fields (labelled, with values, no duplicates)',
+    missing.length===0 && duplicates.length===0,
+    missing.length? 'Missing/unlabelled: '+missing.join(', ')
+    : duplicates.length? 'Duplicate field label(s): '+duplicates.join(', ')+' — a repeated label makes the claim ambiguous'
+    : fields.join(', ')+' present');
   const cited = urlsIn(text);
   if (contract.requireCitations) push('citation-presence','Citation present', cited.length>0, cited.length? cited.length+' citation(s)':'No citation URL');
   if (contract.requireCitations && evidence.length) {
@@ -63,7 +97,7 @@ export function runGates(answer, contract, evidence=[]) {
     // The value must sit in its own field, with no conflicting candidate
     // beside it. A correct number parked elsewhere does not rescue a wrong
     // one in the field that carries the claim.
-    const segment = rule.field && !parsed ? (fieldValue(text, rule.field) ?? '') : text;
+    const segment = rule.field && !parsed ? fieldValues(text, rule.field).join('\n') : text;
     const nums = candidatesIn(segment, rule.label.includes('%'));
     const tol = rule.tolerance ?? 0;
     const present = nums.some(n=>Math.abs(n-rule.value) <= tol);
@@ -75,14 +109,17 @@ export function runGates(answer, contract, evidence=[]) {
         : `Expected ${rule.value} ±${tol}${where}, found ${nums.slice(0,6).join(', ')||'none'}`);
   }
   if (contract.maxAgeDays && contract.asOf) {
-    const dates=[...text.matchAll(/\b(20\d{2})-(\d{2})-(\d{2})\b/g)].map(m=>new Date(m[0]));
+    const {dates, unsupported}=datesIn(text);
     const asOf=new Date(contract.asOf);
-    // Every cited ISO date must be inside the window: appending a fresh
-    // "report generated" date does not launder a stale evidence date.
+    // Every cited date must be inside the window, in any format the gate
+    // can judge: appending a fresh "report generated" date does not
+    // launder a stale evidence date, ISO or not. Ambiguous numeric
+    // formats fail openly instead of being ignored.
     const stale=dates.filter(d=>!((asOf-d)/864e5 <= contract.maxAgeDays && d<=asOf));
-    const fresh=dates.length>0 && stale.length===0;
+    const fresh=dates.length>0 && stale.length===0 && unsupported.length===0;
     push('freshness','Freshness ≤'+contract.maxAgeDays+'d (all cited dates)', fresh,
-      !dates.length? 'No ISO date found'
+      unsupported.length? 'Unsupported/ambiguous date format(s): '+unsupported.join(', ')+' — use ISO (2026-12-12) or "12 December 2026"'
+      : !dates.length? 'No ISO or month-name date found'
       : stale.length? 'Stale/future date(s): '+stale.map(d=>d.toISOString().slice(0,10)).join(', ')
       : 'Dates: '+dates.map(d=>d.toISOString().slice(0,10)).join(', '));
   }
@@ -135,8 +172,8 @@ export function mutants(scenario) {
     ['Missing entity', good.replace(new RegExp((scenario.contract.requiredEntities?.[0]||'Supplier').replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'gi'),'The company')],
     ['Truncated answer', good.slice(0,60)],
     ['Date in future', good.replace(/20\d{2}-\d{2}-\d{2}/,'2099-01-01')],
-    // Four patterns from external review (Santala Research, 22 Dec 2026):
-    // each was accepted by the previous some()-based gates.
+    // Six patterns from external review (Santala Research, 22 Dec 2026
+    // and 1 Jan 2027): each was accepted by an earlier version.
     ['Wrong number, right number elsewhere',
       good.replace(String(scenario.contract.numericRules?.[0]?.value ?? '94'),'12')
         + `\nReference value: ${scenario.contract.numericRules?.[0]?.value ?? '94'}.`],
@@ -146,6 +183,12 @@ export function mutants(scenario) {
     ['Keyword stuffing',
       `${(scenario.contract.requiredFields||[]).join(' ')} ${(scenario.contract.requiredEntities||[]).join(' ')} `
       + `${scenario.contract.numericRules?.[0]?.value ?? '94'} 2026-12-12 ${ev} lorem ipsum dolor sit amet consectetur adipiscing elit`],
+    ['Repeated field, conflicting value',
+      good + `\n${scenario.contract.numericRules?.[0]?.field ?? 'Delivery risk'}: `
+      + (scenario.contract.numericRules?.[0]?.label?.includes('%') ? '12% on-time.'
+         : `12 ${scenario.contract.numericRules?.[0]?.label ?? 'units'}.`)],
+    ['Stale non-ISO date, fresh ISO date appended',
+      good + '\nEvidence extract dated 3 October 2019.\nReport generated 2026-12-12.'],
   ];
   return defs.map(([name,answer])=>{
     const v=runGates(answer,scenario.contract,scenario.evidence);
